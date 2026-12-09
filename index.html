@@ -30,6 +30,13 @@
   }
   .event .when { color: #ffd98a; font-weight: 600; white-space: nowrap; }
   .event .what { flex: 1; }
+  .event { cursor: pointer; }
+  .details {
+    background: #141a20; border-left: 6px solid #3a4652; border-radius: 10px;
+    padding: 0.9rem 1.2rem; font-size: clamp(1.05rem, 2.6vw, 1.6rem); color: #cfdae2;
+    display: flex; flex-direction: column; gap: 0.4rem; margin-top: -0.4rem;
+  }
+  .details .loc { color: #ffd98a; }
   .empty, .signin { font-size: clamp(1.2rem, 3vw, 1.8rem); color: #b9c6cf; }
   #tiles { display: flex; gap: 1rem; flex-wrap: wrap; }
   .tile {
@@ -206,10 +213,27 @@
         box.innerHTML = '<p class="empty">Nothing on the house calendar in the next 7 days.</p>';
         return;
       }
-      box.innerHTML = all.slice(0, 12).map(ev =>
-        '<div class="event"><span class="when">' + fmtWhen(ev) + '</span>'
-        + '<span class="what">' + (ev.summary || '(no title)').replace(/</g, '&lt;') + '</span></div>'
-      ).join('');
+      const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const shown = all.slice(0, 12);
+      box.innerHTML = shown.map((ev, i) => {
+        let det = '';
+        if (ev.start.dateTime && ev.end && ev.end.dateTime) {
+          det += '<div>' + new Date(ev.start.dateTime).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })
+            + ' – ' + new Date(ev.end.dateTime).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) + '</div>';
+        }
+        if (ev.location) det += '<div class="loc">' + esc(ev.location) + '</div>';
+        if (ev.description) det += '<div>' + esc(ev.description) + '</div>';
+        if (!det) det = '<div>No extra details on this one.</div>';
+        return '<div class="event" data-i="' + i + '"><span class="when">' + fmtWhen(ev) + '</span>'
+          + '<span class="what">' + esc(ev.summary || '(no title)') + '</span></div>'
+          + '<div class="details" id="det' + i + '" hidden>' + det + '</div>';
+      }).join('');
+      box.querySelectorAll('.event').forEach(el => {
+        el.addEventListener('click', () => {
+          const d = document.getElementById('det' + el.dataset.i);
+          if (d) d.hidden = !d.hidden;
+        });
+      });
     } catch (e) {
       box.innerHTML = '<p class="signin">Could not load the calendar — tap Sign in again.</p>';
       document.getElementById('signinBtn').style.display = '';
