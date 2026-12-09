@@ -31,6 +31,21 @@
   .event .when { color: #ffd98a; font-weight: 600; white-space: nowrap; }
   .event .what { flex: 1; }
   .empty, .signin { font-size: clamp(1.2rem, 3vw, 1.8rem); color: #b9c6cf; }
+  #tiles { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .tile {
+    background: #1a2129; border-radius: 14px; padding: 1rem 1.2rem; min-width: 150px;
+    display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+    text-decoration: none; color: #f2f5f7; border: 2px solid transparent;
+  }
+  a.tile:active { border-color: #ffd98a; }
+  .tile .initial {
+    width: 72px; height: 72px; border-radius: 50%; background: #ffd98a; color: #14181c;
+    font-size: 2rem; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .tile .name { font-size: clamp(1.1rem, 2.6vw, 1.6rem); font-weight: 600; }
+  .tile .status { font-size: clamp(0.9rem, 2vw, 1.2rem); color: #8fa3b0; }
+  .tile.off { opacity: 0.45; }
+  .tile.off .initial { background: #3a4652; color: #b9c6cf; }
   button {
     font-size: clamp(1.1rem, 2.6vw, 1.6rem); padding: 0.8rem 1.6rem; border-radius: 10px;
     border: 0; background: #ffd98a; color: #14181c; font-weight: 600; cursor: pointer;
@@ -55,6 +70,30 @@
     <h2>Family calendar</h2>
     <div id="events"><p class="signin">Sign in with the house account to see the family calendar.</p></div>
     <div><button id="signinBtn">Sign in as Casa Di Bon</button></div>
+
+    <h2>Where is everyone?</h2>
+    <div id="tiles">
+      <a class="tile" href="https://www.google.com/maps">
+        <div class="initial">M</div>
+        <div class="name">Mark</div>
+        <div class="status">Tap to locate</div>
+      </a>
+      <div class="tile off">
+        <div class="initial">K</div>
+        <div class="name">Kate</div>
+        <div class="status">Not sharing yet</div>
+      </div>
+      <div class="tile off">
+        <div class="initial">H</div>
+        <div class="name">Hex</div>
+        <div class="status">Not sharing yet</div>
+      </div>
+      <div class="tile off">
+        <div class="initial">A</div>
+        <div class="name">Ava</div>
+        <div class="status">Not sharing yet</div>
+      </div>
+    </div>
   </main>
 
   <footer>
