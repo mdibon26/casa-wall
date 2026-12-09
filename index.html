@@ -17,6 +17,9 @@
   #clock { font-size: clamp(3rem, 10vw, 7rem); font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
   #date  { font-size: clamp(1.2rem, 3vw, 2rem); color: #b9c6cf; margin-top: 0.6rem; }
   #weather { text-align: right; }
+  #countdowns { text-align: center; display: flex; flex-direction: column; gap: 0.5rem; justify-content: center; }
+  .cd { font-size: clamp(1.3rem, 3.2vw, 2.1rem); font-weight: 600; color: #ffd98a; white-space: nowrap; }
+  .cd:empty { display: none; }
   #weather .temp { font-size: clamp(2.4rem, 7vw, 5rem); font-weight: 600; line-height: 1; }
   #weather .cond { font-size: clamp(1.1rem, 2.6vw, 1.7rem); color: #b9c6cf; margin-top: 0.5rem; }
   #weather .hilo { font-size: clamp(1rem, 2.2vw, 1.4rem); color: #8fa3b0; margin-top: 0.3rem; }
@@ -66,6 +69,10 @@
     <div>
       <div id="clock">--:--</div>
       <div id="date">Loading…</div>
+    </div>
+    <div id="countdowns">
+      <div class="cd" id="cdXmas"></div>
+      <div class="cd" id="cdTrip"></div>
     </div>
     <div id="weather">
       <div class="temp">--°</div>
@@ -120,6 +127,27 @@
       now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   }
   tick(); setInterval(tick, 15000);
+
+  // ---------- Countdowns (Christmas + Mexico trip) ----------
+  function daysUntil(y, m, d) {
+    const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((new Date(y, m, d) - today) / 86400000);
+  }
+  function cdText(label, days) {
+    if (days > 1) return label + ' — ' + days + ' days';
+    if (days === 1) return label + ' — tomorrow';
+    if (days === 0) return label + ' — today!';
+    return '';
+  }
+  function countdowns() {
+    const x = daysUntil(2026, 11, 25);
+    document.getElementById('cdXmas').textContent = x >= 0 ? cdText('Christmas', x) : '';
+    const t = daysUntil(2026, 11, 26);
+    const back = daysUntil(2027, 0, 2);
+    document.getElementById('cdTrip').textContent =
+      t > 0 ? cdText('Mexico trip', t) : (back >= 0 ? 'Mexico trip — on now' : '');
+  }
+  countdowns(); setInterval(countdowns, 60 * 60 * 1000);
 
   // ---------- Burlington weather (Open-Meteo, no key needed) ----------
   const WMO = {0:'Clear',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Fog',
