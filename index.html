@@ -70,11 +70,7 @@
       <div id="clock">--:--</div>
       <div id="date">Loading…</div>
     </div>
-    <div id="countdowns">
-      <div class="cd" id="cdHex"></div>
-      <div class="cd" id="cdXmas"></div>
-      <div class="cd" id="cdTrip"></div>
-    </div>
+    <div id="countdowns"></div>
     <div id="weather">
       <div class="temp">--°</div>
       <div class="cond">Burlington weather…</div>
@@ -129,28 +125,27 @@
   }
   tick(); setInterval(tick, 15000);
 
-  // ---------- Countdowns (Christmas + Mexico trip) ----------
-  function daysUntil(y, m, d) {
-    const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    return Math.round((new Date(y, m, d) - today) / 86400000);
+  // ---------- Countdowns: any event with COUNTDOWN in its notes ----------
+  function dateOnly(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function renderCountdowns(events) {
+    const box = document.getElementById('countdowns');
+    const today = dateOnly(new Date());
+    const lines = [];
+    for (const ev of events) {
+      if (!((ev.description || '').toLowerCase().includes('countdown'))) continue;
+      const s = ev.start.date ? new Date(ev.start.date + 'T00:00:00') : new Date(ev.start.dateTime);
+      const e = ev.end && ev.end.date ? new Date(ev.end.date + 'T00:00:00')
+        : (ev.end && ev.end.dateTime ? new Date(ev.end.dateTime) : s);
+      const days = Math.round((dateOnly(s) - today) / 86400000);
+      const label = (ev.summary || 'Event').replace(/</g, '&lt;');
+      if (days > 1) lines.push(label + ' — ' + days + ' days');
+      else if (days === 1) lines.push(label + ' — tomorrow');
+      else if (days === 0) lines.push(label + ' — today!');
+      else if (today < e) lines.push(label + ' — on now');
+      if (lines.length >= 4) break;
+    }
+    box.innerHTML = lines.map(t => '<div class="cd">' + t + '</div>').join('');
   }
-  function cdText(label, days) {
-    if (days > 1) return label + ' — ' + days + ' days';
-    if (days === 1) return label + ' — tomorrow';
-    if (days === 0) return label + ' — today!';
-    return '';
-  }
-  function countdowns() {
-    const h = daysUntil(2026, 11, 22);
-    document.getElementById('cdHex').textContent = h >= 0 ? cdText('Hex home', h) : '';
-    const x = daysUntil(2026, 11, 25);
-    document.getElementById('cdXmas').textContent = x >= 0 ? cdText('Christmas', x) : '';
-    const t = daysUntil(2026, 11, 26);
-    const back = daysUntil(2027, 0, 2);
-    document.getElementById('cdTrip').textContent =
-      t > 0 ? cdText('Mexico trip', t) : (back >= 0 ? 'Mexico trip — on now' : '');
-  }
-  countdowns(); setInterval(countdowns, 60 * 60 * 1000);
 
   // ---------- Burlington weather (Open-Meteo, no key needed) ----------
   const WMO = {0:'Clear',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Fog',
@@ -225,14 +220,14 @@
     try {
       const list = await gget('https://www.googleapis.com/calendar/v3/users/me/calendarList');
       const now = new Date();
-      const week = new Date(now.getTime() + 7 * 86400000);
+      const horizon = new Date(now.getTime() + 120 * 86400000);
       const all = [];
       for (const cal of (list.items || [])) {
         const url = 'https://www.googleapis.com/calendar/v3/calendars/'
           + encodeURIComponent(cal.id) + '/events?singleEvents=true&orderBy=startTime'
           + '&timeMin=' + encodeURIComponent(now.toISOString())
-          + '&timeMax=' + encodeURIComponent(week.toISOString())
-          + '&maxResults=50';
+          + '&timeMax=' + encodeURIComponent(horizon.toISOString())
+          + '&maxResults=250';
         const res = await gget(url);
         for (const ev of (res.items || [])) all.push(ev);
       }
@@ -241,12 +236,16 @@
         const kb = b.start.dateTime || (b.start.date + 'T00:00:00');
         return ka < kb ? -1 : ka > kb ? 1 : 0;
       });
-      if (!all.length) {
+      renderCountdowns(all);
+      const weekEnd = now.getTime() + 7 * 86400000;
+      const weekList = all.filter(ev =>
+        new Date(ev.start.dateTime || (ev.start.date + 'T00:00:00')).getTime() < weekEnd);
+      if (!weekList.length) {
         box.innerHTML = '<p class="empty">Nothing on the house calendar in the next 7 days.</p>';
         return;
       }
       const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      const shown = all.slice(0, 12);
+      const shown = weekList.slice(0, 12);
       box.innerHTML = shown.map((ev, i) => {
         let det = '';
         if (ev.start.dateTime && ev.end && ev.end.dateTime) {
