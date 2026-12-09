@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa Di Bon — Kitchen Wall</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    background: #101418; color: #f2f5f7;
+    min-height: 100vh; display: flex; flex-direction: column;
+    padding: 3vh 4vw; gap: 2.5vh;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 2rem; flex-wrap: wrap; }
+  #clock { font-size: clamp(3rem, 10vw, 7rem); font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
+  #date  { font-size: clamp(1.2rem, 3vw, 2rem); color: #b9c6cf; margin-top: 0.6rem; }
+  #weather { text-align: right; }
+  #weather .temp { font-size: clamp(2.4rem, 7vw, 5rem); font-weight: 600; line-height: 1; }
+  #weather .cond { font-size: clamp(1.1rem, 2.6vw, 1.7rem); color: #b9c6cf; margin-top: 0.5rem; }
+  #weather .hilo { font-size: clamp(1rem, 2.2vw, 1.4rem); color: #8fa3b0; margin-top: 0.3rem; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 1.2rem; }
+  h2 { font-size: clamp(1.3rem, 3vw, 2rem); color: #ffd98a; font-weight: 600; }
+  #events { display: flex; flex-direction: column; gap: 0.9rem; }
+  .event {
+    background: #1a2129; border-left: 6px solid #ffd98a; border-radius: 10px;
+    padding: 1rem 1.2rem; font-size: clamp(1.2rem, 3vw, 1.9rem);
+    display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap;
+  }
+  .event .when { color: #ffd98a; font-weight: 600; white-space: nowrap; }
+  .event .what { flex: 1; }
+  .empty, .signin { font-size: clamp(1.2rem, 3vw, 1.8rem); color: #b9c6cf; }
+  button {
+    font-size: clamp(1.1rem, 2.6vw, 1.6rem); padding: 0.8rem 1.6rem; border-radius: 10px;
+    border: 0; background: #ffd98a; color: #14181c; font-weight: 600; cursor: pointer;
+  }
+  footer { color: #67798a; font-size: 1rem; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div id="clock">--:--</div>
+      <div id="date">Loading…</div>
+    </div>
+    <div id="weather">
+      <div class="temp">--°</div>
+      <div class="cond">Burlington weather…</div>
+      <div class="hilo"></div>
+    </div>
+  </header>
+
+  <main>
+    <h2>Family calendar</h2>
+    <div id="events"><p class="signin">Sign in with the house account to see the family calendar.</p></div>
+    <div><button id="signinBtn">Sign in as Casa Di Bon</button></div>
+  </main>
+
+  <footer>
+    <span>Casa Di Bon kitchen wall — v1 preview</span>
+    <span id="updated"></span>
+  </footer>
+
+<script>
+  // ---------- Clock ----------
+  function tick() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+    document.getElementById('date').textContent =
+      now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  }
+  tick(); setInterval(tick, 15000);
+
+  // ---------- Burlington weather (Open-Meteo, no key needed) ----------
+  const WMO = {0:'Clear',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Fog',
+    51:'Light drizzle',53:'Drizzle',55:'Drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',
+    66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',
+    80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',
+    95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'};
+  async function weather() {
+    try {
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=43.3255&longitude=-79.7990'
+        + '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min'
+        + '&timezone=America%2FToronto&forecast_days=1');
+      const j = await r.json();
+      const w = document.getElementById('weather');
+      w.querySelector('.temp').textContent = Math.round(j.current.temperature_2m) + '°C';
+      w.querySelector('.cond').textContent = (WMO[j.current.weather_code] || '') + ' — Burlington';
+      w.querySelector('.hilo').textContent =
+        'High ' + Math.round(j.daily.temperature_2m_max[0]) + '° · Low ' + Math.round(j.daily.temperature_2m_min[0]) + '°';
+    } catch (e) { /* keep placeholders */ }
+  }
+  weather(); setInterval(weather, 30 * 60 * 1000);
+
+  // ---------- Family calendar (CasaDiBon) ----------
+  // Reads the house calendar through Juno's connection is NOT possible from a
+  // static page; V1 uses Google sign-in (GIS) once the OAuth client ID is set.
+  // Until then the button explains the state honestly.
+  document.getElementById('signinBtn').addEventListener('click', () => {
+    document.getElementById('events').innerHTML =
+      '<p class="signin">Calendar sign-in wiring is the next build step — the house account (casadibon1492@gmail.com) is connected and ready.</p>';
+  });
+
+  document.getElementById('updated').textContent =
+    'Updated ' + new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+</script>
+</body>
+</html>
