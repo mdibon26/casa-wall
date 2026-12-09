@@ -101,6 +101,7 @@
     <span id="updated"></span>
   </footer>
 
+<script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
 <script>
   // ---------- Clock ----------
   function tick() {
@@ -134,13 +135,93 @@
   weather(); setInterval(weather, 30 * 60 * 1000);
 
   // ---------- Family calendar (CasaDiBon) ----------
-  // Reads the house calendar through Juno's connection is NOT possible from a
-  // static page; V1 uses Google sign-in (GIS) once the OAuth client ID is set.
-  // Until then the button explains the state honestly.
+  // Google Identity Services token flow. The page signs in as the house
+  // account and reads every calendar that account can see, next 7 days.
+  // Client ID is a public identifier, not a secret.
+  const CLIENT_ID = '271259411901-77ta72d10g9vdr6lup5ljdnv3f0knn4o.apps.googleusercontent.com';
+  let tokenClient = null;
+  let accessToken = null;
+
+  function gisLoaded() {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      callback: (resp) => {
+        if (resp && resp.access_token) {
+          accessToken = resp.access_token;
+          document.getElementById('signinBtn').style.display = 'none';
+          loadEvents();
+        }
+      }
+    });
+  }
+
   document.getElementById('signinBtn').addEventListener('click', () => {
-    document.getElementById('events').innerHTML =
-      '<p class="signin">Calendar sign-in wiring is the next build step — the house account (casadibon1492@gmail.com) is connected and ready.</p>';
+    if (tokenClient) tokenClient.requestAccessToken({ prompt: 'consent' });
   });
+
+  async function gget(url) {
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + accessToken } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  function fmtWhen(ev) {
+    const opts = { hour: 'numeric', minute: '2-digit' };
+    if (ev.start.dateTime) {
+      const d = new Date(ev.start.dateTime);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const day = new Date(d); day.setHours(0, 0, 0, 0);
+      const diff = Math.round((day - today) / 86400000);
+      const dayLabel = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow'
+        : d.toLocaleDateString('en-CA', { weekday: 'short' });
+      return dayLabel + ' ' + d.toLocaleTimeString('en-CA', opts);
+    }
+    const d = new Date(ev.start.date + 'T12:00:00');
+    return d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · All day';
+  }
+
+  async function loadEvents() {
+    const box = document.getElementById('events');
+    try {
+      const list = await gget('https://www.googleapis.com/calendar/v3/users/me/calendarList');
+      const now = new Date();
+      const week = new Date(now.getTime() + 7 * 86400000);
+      const all = [];
+      for (const cal of (list.items || [])) {
+        const url = 'https://www.googleapis.com/calendar/v3/calendars/'
+          + encodeURIComponent(cal.id) + '/events?singleEvents=true&orderBy=startTime'
+          + '&timeMin=' + encodeURIComponent(now.toISOString())
+          + '&timeMax=' + encodeURIComponent(week.toISOString())
+          + '&maxResults=50';
+        const res = await gget(url);
+        for (const ev of (res.items || [])) all.push(ev);
+      }
+      all.sort((a, b) => {
+        const ka = a.start.dateTime || (a.start.date + 'T00:00:00');
+        const kb = b.start.dateTime || (b.start.date + 'T00:00:00');
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+      if (!all.length) {
+        box.innerHTML = '<p class="empty">Nothing on the house calendar in the next 7 days.</p>';
+        return;
+      }
+      box.innerHTML = all.slice(0, 12).map(ev =>
+        '<div class="event"><span class="when">' + fmtWhen(ev) + '</span>'
+        + '<span class="what">' + (ev.summary || '(no title)').replace(/</g, '&lt;') + '</span></div>'
+      ).join('');
+    } catch (e) {
+      box.innerHTML = '<p class="signin">Could not load the calendar — tap Sign in again.</p>';
+      document.getElementById('signinBtn').style.display = '';
+    }
+  }
+
+  // Keep the wall signed in: renew the token quietly every 50 minutes and
+  // refresh events every 15. If renewal fails, the button comes back.
+  setInterval(() => {
+    if (accessToken && tokenClient) tokenClient.requestAccessToken({ prompt: '' });
+  }, 50 * 60 * 1000);
+  setInterval(() => { if (accessToken) loadEvents(); }, 15 * 60 * 1000);
 
   document.getElementById('updated').textContent =
     'Updated ' + new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
