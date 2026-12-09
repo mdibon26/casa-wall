@@ -71,6 +71,7 @@
       <div id="date">Loading…</div>
     </div>
     <div id="countdowns">
+      <div class="cd" id="cdHex"></div>
       <div class="cd" id="cdXmas"></div>
       <div class="cd" id="cdTrip"></div>
     </div>
@@ -140,6 +141,8 @@
     return '';
   }
   function countdowns() {
+    const h = daysUntil(2026, 11, 22);
+    document.getElementById('cdHex').textContent = h >= 0 ? cdText('Hex home', h) : '';
     const x = daysUntil(2026, 11, 25);
     document.getElementById('cdXmas').textContent = x >= 0 ? cdText('Christmas', x) : '';
     const t = daysUntil(2026, 11, 26);
