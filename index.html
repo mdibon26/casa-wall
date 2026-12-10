@@ -61,6 +61,20 @@
     font-size: clamp(1.1rem, 2.6vw, 1.6rem); padding: 0.8rem 1.6rem; border-radius: 10px;
     border: 0; background: #ffd98a; color: #14181c; font-weight: 600; cursor: pointer;
   }
+
+  #spotify { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  #spotifyBtn {
+    background: #1db954; color: #0c1410; display: inline-flex; align-items: center; gap: 0.6rem;
+  }
+  #spotifyBtn svg { width: 1.4em; height: 1.4em; fill: currentColor; }
+  #nowPlaying { font-size: clamp(1.1rem, 2.6vw, 1.6rem); color: #cfdae2; flex: 1; min-width: 200px; }
+  .spCtl {
+    background: #1a2129; color: #f2f5f7; border: 2px solid #3a4652;
+    width: 3.2rem; height: 3.2rem; border-radius: 50%; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .spCtl svg { width: 1.3rem; height: 1.3rem; fill: currentColor; }
+  #spControls { display: none; gap: 0.6rem; align-items: center; }
   footer { color: #67798a; font-size: 1rem; display: flex; justify-content: space-between; }
 </style>
 </head>
@@ -104,6 +118,20 @@
         <div class="initial">A</div>
         <div class="name">Ava</div>
         <div class="status">Not sharing yet</div>
+      </div>
+    </div>
+
+    <h2>Music</h2>
+    <div id="spotify">
+      <button id="spotifyBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.6 0 12 0zm5.5 17.3c-.2.4-.7.5-1 .3-2.9-1.8-6.5-2.2-10.7-1.2-.4.1-.8-.2-.9-.6-.1-.4.2-.8.6-.9 4.6-1 8.6-.6 11.8 1.4.3.2.4.7.2 1zm1.5-3.3c-.3.4-.8.6-1.3.3-3.3-2-8.3-2.6-12.2-1.4-.5.1-1-.1-1.1-.6-.1-.5.1-1 .6-1.1 4.4-1.3 9.9-.7 13.7 1.6.4.3.6.8.3 1.2zm.1-3.4C15.2 8.3 8.8 8 5.1 9.1c-.6.2-1.2-.1-1.4-.7-.2-.6.1-1.2.7-1.4 4.2-1.3 11.3-1 15.9 1.7.5.3.7 1 .4 1.5-.3.5-1 .7-1.6.4z"/></svg>
+        <span id="spotifyLabel">Spotify</span>
+      </button>
+      <div id="nowPlaying"></div>
+      <div id="spControls">
+        <button class="spCtl" id="spPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button class="spCtl" id="spPlay" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="spPlayIcon"><path d="M7 4l13 8-13 8z"/></svg></button>
+        <button class="spCtl" id="spNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       </div>
     </div>
   </main>
@@ -277,6 +305,111 @@
     if (accessToken && tokenClient) tokenClient.requestAccessToken({ prompt: '' });
   }, 50 * 60 * 1000);
   setInterval(() => { if (accessToken) loadEvents(); }, 15 * 60 * 1000);
+
+
+  // ---------- Spotify ----------
+  // Button opens the Spotify web player until a client ID is configured.
+  // With a client ID (from a free Spotify developer app; public identifier,
+  // not a secret) the wall itself becomes a Spotify Connect device named
+  // "Casa Di Bon Wall" via the Web Playback SDK — needs Spotify Premium.
+  const SPOTIFY_CLIENT_ID = '';
+  const SP_REDIRECT = location.origin + location.pathname;
+  const spBtn = document.getElementById('spotifyBtn');
+  const spLabel = document.getElementById('spotifyLabel');
+  const spNow = document.getElementById('nowPlaying');
+  let spPlayer = null, spDeviceId = null;
+
+  function spTokens() { try { return JSON.parse(localStorage.getItem('sp_tokens') || 'null'); } catch (e) { return null; } }
+  function spSaveTokens(t) {
+    t.expires_at = Date.now() + (t.expires_in || 3600) * 1000;
+    localStorage.setItem('sp_tokens', JSON.stringify(t));
+  }
+  async function spAccessToken() {
+    let t = spTokens();
+    if (!t) return null;
+    if (Date.now() > t.expires_at - 60000 && t.refresh_token) {
+      const r = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: SPOTIFY_CLIENT_ID })
+      });
+      if (r.ok) { const j = await r.json(); j.refresh_token = j.refresh_token || t.refresh_token; spSaveTokens(j); t = j; }
+    }
+    return t.access_token;
+  }
+  async function spLogin() {
+    const verifier = [...crypto.getRandomValues(new Uint8Array(48))]
+      .map(b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'[b % 66]).join('');
+    localStorage.setItem('sp_verifier', verifier);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const params = new URLSearchParams({
+      client_id: SPOTIFY_CLIENT_ID, response_type: 'code', redirect_uri: SP_REDIRECT,
+      scope: 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state',
+      code_challenge_method: 'S256', code_challenge: challenge
+    });
+    location.href = 'https://accounts.spotify.com/authorize?' + params;
+  }
+  async function spHandleRedirect() {
+    const code = new URLSearchParams(location.search).get('code');
+    if (!code) return;
+    const r = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code, redirect_uri: SP_REDIRECT,
+        client_id: SPOTIFY_CLIENT_ID, code_verifier: localStorage.getItem('sp_verifier') || ''
+      })
+    });
+    if (r.ok) spSaveTokens(await r.json());
+    history.replaceState({}, '', SP_REDIRECT);
+  }
+  function spInitPlayer() {
+    const s = document.createElement('script');
+    s.src = 'https://sdk.scdn.co/spotify-player.js';
+    document.head.appendChild(s);
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      spPlayer = new Spotify.Player({
+        name: 'Casa Di Bon Wall',
+        getOAuthToken: async cb => cb(await spAccessToken()),
+        volume: 0.7
+      });
+      spPlayer.addListener('ready', ({ device_id }) => {
+        spDeviceId = device_id;
+        spLabel.textContent = 'Spotify ready';
+        spNow.textContent = 'Tap play, or pick “Casa Di Bon Wall” in Spotify on your phone.';
+        document.getElementById('spControls').style.display = 'inline-flex';
+      });
+      spPlayer.addListener('player_state_changed', state => {
+        if (!state) { spNow.textContent = ''; return; }
+        const tr = state.track_window.current_track;
+        spNow.textContent = (state.paused ? 'Paused: ' : '') + tr.name + ' — '
+          + tr.artists.map(a => a.name).join(', ');
+        document.getElementById('spPlayIcon').innerHTML =
+          state.paused ? '<path d="M7 4l13 8-13 8z"/>' : '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
+      });
+      spPlayer.connect();
+    };
+  }
+  spBtn.addEventListener('click', async () => {
+    if (!SPOTIFY_CLIENT_ID) { window.open('https://open.spotify.com', '_blank'); return; }
+    if (!spTokens()) { spLogin(); return; }
+    if (!spPlayer) { spInitPlayer(); return; }
+    // Player exists: bring playback to the wall and resume.
+    const token = await spAccessToken();
+    if (spDeviceId && token) {
+      await fetch('https://api.spotify.com/v1/me/player', {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_ids: [spDeviceId], play: true })
+      });
+    }
+  });
+  document.getElementById('spPlay').addEventListener('click', () => spPlayer && spPlayer.togglePlay());
+  document.getElementById('spNext').addEventListener('click', () => spPlayer && spPlayer.nextTrack());
+  document.getElementById('spPrev').addEventListener('click', () => spPlayer && spPlayer.previousTrack());
+  if (SPOTIFY_CLIENT_ID) {
+    spHandleRedirect().then(() => { if (spTokens()) spInitPlayer(); });
+  }
 
   document.getElementById('updated').textContent =
     'Updated ' + new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
